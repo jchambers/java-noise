@@ -15,119 +15,123 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * <p>A {@code NoiseHandshake} instance is responsible for encrypting and decrypting the messages that comprise a Noise
- * handshake. Once a Noise handshake instance has finished exchanging handshake messages, it can produce a Noise
- * transport object for steady-state encryption and decryption of Noise transport messages.</p>
- *
- * <p>Noise handshake messages contain key material and an optional payload. The security properties for the optional
- * payload vary by handshake pattern, message, and sender role. Callers are responsible for verifying that the security
- * properties associated with ny handshake message are suitable for their use case. Please see
- * <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework - Payload
- * security properties</a> for a complete explanation.</p>
- *
- * <p>Generally speaking, the initiator and responder alternate sending and receiving messages until all messages in the
- * handshake pattern have been exchanged. At that point, callers transform (or "split" in the terminology of the Noise
- * Protocol Framework specification) the Noise handshake into a Noise transport instance appropriate for the handshake
- * type (i.e. one-way or interactive) and pass Noise transport messages between the initiator and responder as
- * needed.</p>
- *
- * <p>Noise handshake instances are stateful and are <em>not</em> thread-safe.</p>
- *
- * <h2>Interactive patterns</h2>
- *
- * <p>In the most common case, Noise handshakes implement an interactive pattern in which both parties will send and
- * receive messages to one another once the handshake is complete. As an example, the NN interactive handshake pattern
- * is defined as:</p>
- *
- * <pre>NN:
- *   -&gt; e
- *   &lt;- e, ee</pre>
- *
- * <p>The parties in an NN handshake exchange messages until all required messages have been exchanged, then the
- * handshake instances yield interactive transport instances:</p>
- *
- * {@snippet file="NoiseHandshakeExample.java" region="interactive-handshake"}
- *
- * <h2>One-way patterns</h2>
- *
- * <p>Noise handshakes may also use one-way patterns. As the Noise Protocol Framework specification notes:</p>
- *
- * <blockquote>These patterns could be used to encrypt files, database records, or other non-interactive data
- * streams.</blockquote>
- *
- * <p>One-way handshakes exchange handshake messages in the same way as interactive handshakes, but instead of
- * producing interactive {@link NoiseTransport} instances, one-way handshakes produce a one-way
- * {@link NoiseTransportWriter} for initiators or {@link NoiseTransportReader} for responders. As an example, the N
- * handshake pattern is defined as:</p>
- *
- * <pre>N:
- *   &lt;- s
- *   ...
- *   -&gt; e, es</pre>
- *
- * <p>The parties in an N handshake exchange messages as usual, then the handshake instances yield one-way transport
- * instances:</p>
- *
- * {@snippet file="NoiseHandshakeExample.java" region="one-way-handshake"}
- *
- * <h2>Fallback patterns</h2>
- *
- * <p>Noise handshakes can "fall back" to another pattern to handle certain kinds of errors. As an example, the
- * <a href="https://noiseprotocol.org/noise.html#noise-pipes">Noise Pipes</a> compound protocol expects that initiators
- * will usually have the responder's static public key available from a previous "full" (XX) handshake, and can use an
- * abbreviated (IK) handshake pattern with that static key set via a pre-handshake message. If the responder can't
- * decrypt a message from the initiator, though, it might conclude that the initiator has a stale copy of its public key
- * and can fall back to a "full" (XXfallback) handshake.</p>
- *
- * <p>The IK handshake pattern is defined as:</p>
- *
- * <pre>IK:
- *   &lt;- s
- *   ...
- *   -&gt; e, es, s, ss
- *   &lt;- e, ee, se</pre>
- *
- * <p>…and the XXfallback pattern is defined as:</p>
- *
- * <pre>XXfallback:
- *   -&gt; e
- *   ...
- *   &lt;- e, ee, s, es
- *   -&gt; s, se</pre>
- *
- * <p>As an example, consider a scenario where the initiator of an IK handshake has a "stale" static key for the
- * responder:</p>
- *
- * {@snippet file="NoiseHandshakeExample.java" region="build-ik-handshake"}
- *
- * <p>The initiator sends its first message to the responder, which won't be able to decrypt the message due to the
- * static key disagreement:</p>
- *
- * {@snippet file="NoiseHandshakeExample.java" region="send-initiator-static-key-message"}
- *
- * <p>Rather than simply failing the handshake (assuming both the initiator and responder are expecting that a fallback
- * may happen), the responder can fall back to the XXfallback pattern, reusing the ephemeral key it already received
- * from the initiator as a pre-handshake message, and write a message to continue the XXfallback pattern:</p>
- *
- * {@snippet file="NoiseHandshakeExample.java" region="responder-fallback"}
- *
- * <p>The initiator will fail to decrypt the message from the responder:</p>
- *
- * {@snippet file="NoiseHandshakeExample.java" region="initiator-read-fallback-message"}
- *
- * <p>Like the responder, the initiator can take the decryption failure as a cue to fall back to the XXfallback pattern,
- * then read the message and finish the handshake:</p>
- *
- * {@snippet file="NoiseHandshakeExample.java" region="initiator-fallback"}
- *
- * <p>Once the handshake is finished, the transition to the transport phase of the protocol continues as usual.</p>
- *
- * @see NamedProtocolHandshakeBuilder
- * @see NoiseHandshakeBuilder
- *
- * @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework - Payload security proprties</a>
- */
+/// A `NoiseHandshake` instance is responsible for encrypting and decrypting the messages that comprise a Noise
+/// handshake. Once a Noise handshake instance has finished exchanging handshake messages, it can produce a Noise
+/// transport object for steady-state encryption and decryption of Noise transport messages.
+///
+/// Noise handshake messages contain key material and an optional payload. The security properties for the optional
+/// payload vary by handshake pattern, message, and sender role. Callers are responsible for verifying that the security
+/// properties associated with ny handshake message are suitable for their use case. Please see
+/// [The Noise Protocol Framework - Payload
+/// security properties](https://noiseprotocol.org/noise.html#payload-security-properties) for a complete explanation.
+///
+/// Generally speaking, the initiator and responder alternate sending and receiving messages until all messages in the
+/// handshake pattern have been exchanged. At that point, callers transform (or "split" in the terminology of the Noise
+/// Protocol Framework specification) the Noise handshake into a Noise transport instance appropriate for the handshake
+/// type (i.e. one-way or interactive) and pass Noise transport messages between the initiator and responder as
+/// needed.
+///
+/// Noise handshake instances are stateful and are _not_ thread-safe.
+///
+/// ## Interactive patterns
+///
+/// In the most common case, Noise handshakes implement an interactive pattern in which both parties will send and
+/// receive messages to one another once the handshake is complete. As an example, the NN interactive handshake pattern
+/// is defined as:
+///
+/// ```
+/// NN:
+///   -> e
+///   <- e, ee
+/// ```
+///
+/// The parties in an NN handshake exchange messages until all required messages have been exchanged, then the
+/// handshake instances yield interactive transport instances:
+///
+/// {@snippet file="NoiseHandshakeExample.java" region="interactive-handshake"}
+/// ## One-way patterns
+///
+/// Noise handshakes may also use one-way patterns. As the Noise Protocol Framework specification notes:
+///
+/// > These patterns could be used to encrypt files, database records, or other non-interactive data
+/// >  streams.
+///
+/// One-way handshakes exchange handshake messages in the same way as interactive handshakes, but instead of
+/// producing interactive [NoiseTransport] instances, one-way handshakes produce a one-way
+/// [NoiseTransportWriter] for initiators or [NoiseTransportReader] for responders. As an example, the N
+/// handshake pattern is defined as:
+///
+/// ```
+/// N:
+///   <- s
+///   ...
+///   -> e, es
+/// ```
+///
+/// The parties in an N handshake exchange messages as usual, then the handshake instances yield one-way transport
+/// instances:
+///
+/// {@snippet file="NoiseHandshakeExample.java" region="one-way-handshake"}
+/// ## Fallback patterns
+///
+/// Noise handshakes can "fall back" to another pattern to handle certain kinds of errors. As an example, the
+/// [Noise Pipes](https://noiseprotocol.org/noise.html#noise-pipes) compound protocol expects that initiators
+/// will usually have the responder's static public key available from a previous "full" (XX) handshake, and can use an
+/// abbreviated (IK) handshake pattern with that static key set via a pre-handshake message. If the responder can't
+/// decrypt a message from the initiator, though, it might conclude that the initiator has a stale copy of its public key
+/// and can fall back to a "full" (XXfallback) handshake.
+///
+/// The IK handshake pattern is defined as:
+///
+/// ```
+/// IK:
+///   <- s
+///   ...
+///   -> e, es, s, ss
+///   <- e, ee, se
+/// ```
+///
+/// …and the XXfallback pattern is defined as:
+///
+/// ```
+/// XXfallback:
+///   -> e
+///   ...
+///   <- e, ee, s, es
+///   -> s, se
+/// ```
+///
+/// As an example, consider a scenario where the initiator of an IK handshake has a "stale" static key for the
+/// responder:
+///
+/// {@snippet file="NoiseHandshakeExample.java" region="build-ik-handshake"}
+///
+/// The initiator sends its first message to the responder, which won't be able to decrypt the message due to the
+/// static key disagreement:
+///
+/// {@snippet file="NoiseHandshakeExample.java" region="send-initiator-static-key-message"}
+///
+/// Rather than simply failing the handshake (assuming both the initiator and responder are expecting that a fallback
+/// may happen), the responder can fall back to the XXfallback pattern, reusing the ephemeral key it already received
+/// from the initiator as a pre-handshake message, and write a message to continue the XXfallback pattern:
+///
+/// {@snippet file="NoiseHandshakeExample.java" region="responder-fallback"}
+///
+/// The initiator will fail to decrypt the message from the responder:
+///
+/// {@snippet file="NoiseHandshakeExample.java" region="initiator-read-fallback-message"}
+///
+/// Like the responder, the initiator can take the decryption failure as a cue to fall back to the XXfallback pattern,
+/// then read the message and finish the handshake:
+///
+/// {@snippet file="NoiseHandshakeExample.java" region="initiator-fallback"}
+///
+/// Once the handshake is finished, the transition to the transport phase of the protocol continues as usual.
+///
+/// @see NamedProtocolHandshakeBuilder
+/// @see NoiseHandshakeBuilder
+///
+/// @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework - Payload security proprties</a>
 public class NoiseHandshake {
 
   private final String noiseProtocolName;
@@ -169,18 +173,12 @@ public class NoiseHandshake {
   private static final byte[] EMPTY_BYTE_ARRAY = new byte[0];
   private static final ByteBuffer EMPTY_BYTE_BUFFER = ByteBuffer.wrap(EMPTY_BYTE_ARRAY);
 
-  /**
-   * An enumeration of roles within a Noise handshake.
-   */
+  /// An enumeration of roles within a Noise handshake.
   public enum Role {
-    /**
-     * Indicates that a party is the initiator of a Noise handshake.
-     */
+    /// Indicates that a party is the initiator of a Noise handshake.
     INITIATOR,
 
-    /**
-     * Indicates that a party is the responder in a Noise handshake.
-     */
+    /// Indicates that a party is the responder in a Noise handshake.
     RESPONDER
   }
 
@@ -353,13 +351,11 @@ public class NoiseHandshake {
         .forEach(publicKey -> mixHash(keyAgreement.serializePublicKey(publicKey)));
   }
 
-  /**
-   * Returns the full name of the Noise protocol for this handshake.
-   *
-   * @return the full name of the Noise protocol for this handshake
-   *
-   * @see <a href="https://noiseprotocol.org/noise.html#protocol-names-and-modifiers">The Noise Protocol Framework - Protocol names and modifiers</a>
-   */
+  /// Returns the full name of the Noise protocol for this handshake.
+  ///
+  /// @return the full name of the Noise protocol for this handshake
+  ///
+  /// @see <a href="https://noiseprotocol.org/noise.html#protocol-names-and-modifiers">The Noise Protocol Framework - Protocol names and modifiers</a>
   public String getNoiseProtocolName() {
     return noiseProtocolName;
   }
@@ -458,26 +454,22 @@ public class NoiseHandshake {
     return plaintextLength;
   }
 
-  /**
-   * Checks whether this is a handshake for a one-way Noise handshake pattern.
-   *
-   * @return {@code true} if this is a handshake for a one-way Noise handshake pattern or {@code false} if this is a
-   * handshake for an interactive Noise handshake pattern
-   */
+  /// Checks whether this is a handshake for a one-way Noise handshake pattern.
+  ///
+  /// @return `true` if this is a handshake for a one-way Noise handshake pattern or `false` if this is a
+  /// handshake for an interactive Noise handshake pattern
   public boolean isOneWayHandshake() {
     return handshakePattern.isOneWayPattern();
   }
 
-  /**
-   * Checks if this handshake is currently expecting to receive a handshake message from its peer.
-   *
-   * @return {@code true} if this handshake is expecting to receive a handshake message from its peer as its next action
-   * or {@code false} if this handshake is done or is expecting to send a handshake message to its peer as its next
-   * action
-   *
-   * @see #isExpectingWrite()
-   * @see #isDone()
-   */
+  /// Checks if this handshake is currently expecting to receive a handshake message from its peer.
+  ///
+  /// @return `true` if this handshake is expecting to receive a handshake message from its peer as its next action
+  /// or `false` if this handshake is done or is expecting to send a handshake message to its peer as its next
+  /// action
+  ///
+  /// @see #isExpectingWrite()
+  /// @see #isDone()
   public boolean isExpectingRead() {
     if (hasFallenBack) {
       return false;
@@ -491,16 +483,14 @@ public class NoiseHandshake {
     return false;
   }
 
-  /**
-   * Checks if this handshake is currently expecting to send a handshake message to its peer.
-   *
-   * @return {@code true} if this handshake is expecting to send a handshake message to its peer as its next action or
-   * {@code false} if this handshake is done or is expecting to receive a handshake message from its peer as its next
-   * action
-   *
-   * @see #isExpectingRead()
-   * @see #isDone()
-   */
+  /// Checks if this handshake is currently expecting to send a handshake message to its peer.
+  ///
+  /// @return `true` if this handshake is expecting to send a handshake message to its peer as its next action or
+  /// `false` if this handshake is done or is expecting to receive a handshake message from its peer as its next
+  /// action
+  ///
+  /// @see #isExpectingRead()
+  /// @see #isDone()
   public boolean isExpectingWrite() {
     if (hasFallenBack) {
       return false;
@@ -514,14 +504,12 @@ public class NoiseHandshake {
     return false;
   }
 
-  /**
-   * Checks if this handshake has successfully exchanged all messages required by its handshake pattern.
-   *
-   * @return {@code true} if all required messages have been exchanged or {@code false} if more exchanges are required
-   *
-   * @see #isExpectingRead()
-   * @see #isExpectingWrite()
-   */
+  /// Checks if this handshake has successfully exchanged all messages required by its handshake pattern.
+  ///
+  /// @return `true` if all required messages have been exchanged or `false` if more exchanges are required
+  ///
+  /// @see #isExpectingRead()
+  /// @see #isExpectingWrite()
   public boolean isDone() {
     if (hasFallenBack) {
       return false;
@@ -530,16 +518,14 @@ public class NoiseHandshake {
     return currentMessagePattern == handshakePattern.getHandshakeMessagePatterns().length;
   }
 
-  /**
-   * Returns the length of the Noise handshake message this handshake would produce for a payload with the given length
-   * and with this handshake's current state.
-   *
-   * @param payloadLength the length of a payload's plaintext
-   *
-   * @return the length of the message this handshake would produce for a payload with the given length
-   *
-   * @throws IllegalStateException if this handshake is not currently expecting to send a message to its peer
-   */
+  /// Returns the length of the Noise handshake message this handshake would produce for a payload with the given length
+  /// and with this handshake's current state.
+  ///
+  /// @param payloadLength the length of a payload's plaintext
+  ///
+  /// @return the length of the message this handshake would produce for a payload with the given length
+  ///
+  /// @throws IllegalStateException if this handshake is not currently expecting to send a message to its peer
   public int getOutboundMessageLength(final int payloadLength) {
     if (!isExpectingWrite()) {
       throw new IllegalArgumentException("Handshake is not currently expecting to send a message");
@@ -607,18 +593,16 @@ public class NoiseHandshake {
     return messageLength;
   }
 
-  /**
-   * Returns the length of the plaintext of a payload contained in a Noise handshake message of the given length and
-   * with this handshake's current state.
-   *
-   * @param handshakeMessageLength the length of a Noise handshake message received from this party's peer
-   *
-   * @return the length of the plaintext of a payload contained in a handshake message of the given length
-   *
-   * @throws IllegalStateException if this handshake is not currently expecting to receive a message from its peer
-   * @throws IllegalArgumentException if the given handshake message length shorter than the minimum expected length of
-   * an incoming handshake message
-   */
+  /// Returns the length of the plaintext of a payload contained in a Noise handshake message of the given length and
+  /// with this handshake's current state.
+  ///
+  /// @param handshakeMessageLength the length of a Noise handshake message received from this party's peer
+  ///
+  /// @return the length of the plaintext of a payload contained in a handshake message of the given length
+  ///
+  /// @throws IllegalStateException if this handshake is not currently expecting to receive a message from its peer
+  /// @throws IllegalArgumentException if the given handshake message length shorter than the minimum expected length of
+  /// an incoming handshake message
   public int getPayloadLength(final int handshakeMessageLength) {
     if (!isExpectingRead()) {
       throw new IllegalStateException("Handshake is not currently expecting to read a message");
@@ -641,26 +625,24 @@ public class NoiseHandshake {
     return ciphertextLength - emptyPayloadMessageLength;
   }
 
-  /**
-   * <p>Writes the next Noise handshake message for this handshake instance, advancing this handshake's internal state.
-   * The returned message will include any key material specified by this handshake's current message pattern and either
-   * the plaintext or a ciphertext of the given payload.</p>
-   *
-   * <p>Note that the security properties for the optional payload vary by handshake pattern, message, and sender role.
-   * Callers are responsible for verifying that the security properties associated with ny handshake message are
-   * suitable for their use case.</p>
-   *
-   * @param payload the payload to include in this handshake message; may be {@code null}
-   *
-   * @return a new byte array containing the resulting handshake message
-   *
-   * @throws IllegalArgumentException if the message produced for the given payload would be larger than the maximum
-   * allowed Noise handshake message size
-   * @throws IllegalStateException if this handshake is not currently expecting to send a handshake message to its peer
-   *
-   * @see #isExpectingWrite()
-   * @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework - Payload security properties</a>
-   */
+  /// Writes the next Noise handshake message for this handshake instance, advancing this handshake's internal state.
+  /// The returned message will include any key material specified by this handshake's current message pattern and either
+  /// the plaintext or a ciphertext of the given payload.
+  ///
+  /// Note that the security properties for the optional payload vary by handshake pattern, message, and sender role.
+  /// Callers are responsible for verifying that the security properties associated with ny handshake message are
+  /// suitable for their use case.
+  ///
+  /// @param payload the payload to include in this handshake message; may be `null`
+  ///
+  /// @return a new byte array containing the resulting handshake message
+  ///
+  /// @throws IllegalArgumentException if the message produced for the given payload would be larger than the maximum
+  /// allowed Noise handshake message size
+  /// @throws IllegalStateException if this handshake is not currently expecting to send a handshake message to its peer
+  ///
+  /// @see #isExpectingWrite()
+  /// @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework - Payload security properties</a>
   public byte[] writeMessage(@Nullable final byte[] payload) {
     final int payloadLength = payload != null ? payload.length : 0;
     checkOutboundMessageSize(payloadLength);
@@ -678,34 +660,33 @@ public class NoiseHandshake {
     return message;
   }
 
-  /**
-   * <p>Writes the next Noise handshake message for this handshake instance into the given array, advancing this
-   * handshake's internal state. The resulting message will include any key material specified by this handshake's
-   * current message pattern and either the plaintext or a ciphertext of the given payload.</p>
-   *
-   * <p>Note that the security properties for the optional payload vary by handshake pattern, message, and sender role.
-   * Callers are responsible for verifying that the security properties associated with ny handshake message are
-   * suitable for their use case.</p>
-   *
-   * @param payload a byte array containing the optional payload for this handshake message; may be {@code null}
-   * @param payloadOffset the offset within {@code payload} where the payload begins; ignored if {@code payload} is
-   * {@code null}
-   * @param payloadLength the length of the payload within {@code payload}
-   * @param message a byte array into which to write the resulting handshake message
-   * @param messageOffset the position within {@code message} at which to begin writing the handshake message
-   *
-   * @return the number of bytes written to {@code message}
-   *
-   * @throws IllegalArgumentException if the message produced for the given payload would be larger than the maximum
-   * allowed Noise handshake message size
-   * @throws IllegalStateException if this handshake is not currently expecting to send a handshake message to its peer
-   * @throws ShortBufferException if {@code message} is not large enough (after its offset) to hold the handshake
-   * message
-   * @see #isExpectingWrite()
-   * @see #getOutboundMessageLength(int)
-   * @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework -
-   * Payload security properties</a>
-   */
+  /// Writes the next Noise handshake message for this handshake instance into the given array, advancing this
+  /// handshake's internal state. The resulting message will include any key material specified by this handshake's
+  /// current message pattern and either the plaintext or a ciphertext of the given payload.
+  ///
+  /// Note that the security properties for the optional payload vary by handshake pattern, message, and sender role.
+  /// Callers are responsible for verifying that the security properties associated with ny handshake message are
+  /// suitable for their use case.
+  ///
+  /// @param payload a byte array containing the optional payload for this handshake message; may be `null`
+  /// @param payloadOffset the offset within `payload` where the payload begins; ignored if `payload` is
+  /// `null`
+  ///
+  /// @param payloadLength the length of the payload within `payload`
+  /// @param message a byte array into which to write the resulting handshake message
+  /// @param messageOffset the position within `message` at which to begin writing the handshake message
+  ///
+  /// @return the number of bytes written to `message`
+  ///
+  /// @throws IllegalArgumentException if the message produced for the given payload would be larger than the maximum
+  /// allowed Noise handshake message size
+  /// @throws IllegalStateException if this handshake is not currently expecting to send a handshake message to its peer
+  /// @throws ShortBufferException if `message` is not large enough (after its offset) to hold the handshake
+  /// message
+  /// @see #isExpectingWrite()
+  /// @see #getOutboundMessageLength(int)
+  /// @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework -
+  /// Payload security properties</a>
   public int writeMessage(@Nullable final byte[] payload,
                           final int payloadOffset,
                           final int payloadLength,
@@ -777,26 +758,24 @@ public class NoiseHandshake {
     return offset;
   }
 
-  /**
-   * <p>Writes the next Noise handshake message for this handshake instance, advancing this handshake's internal state.
-   * The returned message will include any key material specified by this handshake's current message pattern and either
-   * the plaintext or a ciphertext of the given payload.</p>
-   *
-   * <p>Note that the security properties for the optional payload vary by handshake pattern, message, and sender role.
-   * Callers are responsible for verifying that the security properties associated with ny handshake message are
-   * suitable for their use case.</p>
-   *
-   * @param payload the payload to include in this handshake message; may be {@code null}
-   *
-   * @return a new byte buffer containing the resulting handshake message
-   *
-   * @throws IllegalArgumentException if the message produced for the given payload would be larger than the maximum
-   * allowed Noise handshake message size
-   * @throws IllegalStateException if this handshake is not currently expecting to send a handshake message to its peer
-   *
-   * @see #isExpectingWrite()
-   * @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework - Payload security properties</a>
-   */
+  /// Writes the next Noise handshake message for this handshake instance, advancing this handshake's internal state.
+  /// The returned message will include any key material specified by this handshake's current message pattern and either
+  /// the plaintext or a ciphertext of the given payload.
+  ///
+  /// Note that the security properties for the optional payload vary by handshake pattern, message, and sender role.
+  /// Callers are responsible for verifying that the security properties associated with ny handshake message are
+  /// suitable for their use case.
+  ///
+  /// @param payload the payload to include in this handshake message; may be `null`
+  ///
+  /// @return a new byte buffer containing the resulting handshake message
+  ///
+  /// @throws IllegalArgumentException if the message produced for the given payload would be larger than the maximum
+  /// allowed Noise handshake message size
+  /// @throws IllegalStateException if this handshake is not currently expecting to send a handshake message to its peer
+  ///
+  /// @see #isExpectingWrite()
+  /// @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework - Payload security properties</a>
   public ByteBuffer writeMessage(@Nullable final ByteBuffer payload) {
     final int payloadLength = payload != null ? payload.remaining() : 0;
     checkOutboundMessageSize(payloadLength);
@@ -813,36 +792,34 @@ public class NoiseHandshake {
     return message.flip();
   }
 
-  /**
-   * <p>Writes the next Noise handshake message for this handshake instance into the given buffer, advancing this
-   * handshake's internal state. The resulting message will include any key material specified by this handshake's
-   * current message pattern and either the plaintext or a ciphertext of the given payload.</p>
-   *
-   * <p>Note that the security properties for the optional payload vary by handshake pattern, message, and sender role.
-   * Callers are responsible for verifying that the security properties associated with ny handshake message are
-   * suitable for their use case.</p>
-   *
-   * <p>If provided, all {@code payload.remaining()} bytes starting at {@code payload.position()} are processed. Upon
-   * return, the payload buffer's position will be equal to its limit; its limit will not have changed. The message
-   * buffer's position will have advanced by n, where n is the value returned by this method; the message buffer's limit
-   * will not have changed.</p>
-   *
-   * @param payload a byte buffer containing the optional payload for this handshake message; may be {@code null}
-   * @param message a byte buffer into which to write the resulting handshake message
-   *
-   * @return the number of bytes written to {@code message}
-   *
-   * @throws IllegalArgumentException if the message produced for the given payload would be larger than the maximum
-   * allowed Noise handshake message size
-   * @throws IllegalStateException if this handshake is not currently expecting to send a handshake message to its peer
-   * @throws ShortBufferException if {@code message} does not have enough remaining capacity to hold the handshake
-   * message
-   *
-   * @see #isExpectingWrite()
-   * @see #getOutboundMessageLength(int)
-   * @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework -
-   * Payload security properties</a>
-   */
+  /// Writes the next Noise handshake message for this handshake instance into the given buffer, advancing this
+  /// handshake's internal state. The resulting message will include any key material specified by this handshake's
+  /// current message pattern and either the plaintext or a ciphertext of the given payload.
+  ///
+  /// Note that the security properties for the optional payload vary by handshake pattern, message, and sender role.
+  /// Callers are responsible for verifying that the security properties associated with ny handshake message are
+  /// suitable for their use case.
+  ///
+  /// If provided, all `payload.remaining()` bytes starting at `payload.position()` are processed. Upon
+  /// return, the payload buffer's position will be equal to its limit; its limit will not have changed. The message
+  /// buffer's position will have advanced by n, where n is the value returned by this method; the message buffer's limit
+  /// will not have changed.
+  ///
+  /// @param payload a byte buffer containing the optional payload for this handshake message; may be `null`
+  /// @param message a byte buffer into which to write the resulting handshake message
+  ///
+  /// @return the number of bytes written to `message`
+  ///
+  /// @throws IllegalArgumentException if the message produced for the given payload would be larger than the maximum
+  /// allowed Noise handshake message size
+  /// @throws IllegalStateException if this handshake is not currently expecting to send a handshake message to its peer
+  /// @throws ShortBufferException if `message` does not have enough remaining capacity to hold the handshake
+  /// message
+  ///
+  /// @see #isExpectingWrite()
+  /// @see #getOutboundMessageLength(int)
+  /// @see <a href="https://noiseprotocol.org/noise.html#payload-security-properties">The Noise Protocol Framework -
+  /// Payload security properties</a>
   public int writeMessage(@Nullable final ByteBuffer payload,
                           final ByteBuffer message) throws ShortBufferException {
 
@@ -913,18 +890,16 @@ public class NoiseHandshake {
     }
   }
 
-  /**
-   * Reads the next handshake message, advancing this handshake's internal state.
-   *
-   * @param message the handshake message to read
-   *
-   * @return a byte array containing the plaintext of the payload included in the handshake message; may be empty
-   *
-   * @throws AEADBadTagException if the AEAD tag for any encrypted component of the given handshake message does not
-   * match the calculated value
-   * @throws IllegalArgumentException if the given message is too short to contain the expected handshake message or if
-   * the given message is larger than the maximum allowed Noise handshake message size
-   */
+  /// Reads the next handshake message, advancing this handshake's internal state.
+  ///
+  /// @param message the handshake message to read
+  ///
+  /// @return a byte array containing the plaintext of the payload included in the handshake message; may be empty
+  ///
+  /// @throws AEADBadTagException if the AEAD tag for any encrypted component of the given handshake message does not
+  /// match the calculated value
+  /// @throws IllegalArgumentException if the given message is too short to contain the expected handshake message or if
+  /// the given message is larger than the maximum allowed Noise handshake message size
   public byte[] readMessage(final byte[] message) throws AEADBadTagException {
     checkInboundMessageSize(message.length);
 
@@ -941,28 +916,26 @@ public class NoiseHandshake {
     return payload;
   }
 
-  /**
-   * Reads the next handshake message, writing the plaintext of the message's payload into the given array and advancing
-   * this handshake's internal state.
-   *
-   * @param message a byte array containing the handshake message to read
-   * @param messageOffset the position within {@code message} at which the handshake message begins
-   * @param messageLength the length of the handshake message within {@code message}
-   * @param payload a byte array into which to write the plaintext of the payload included in the given handshake
-   * message
-   * @param payloadOffset the position within {@code payload} at which to begin writing the payload
-   *
-   * @return a byte array containing the plaintext of the payload included in the handshake message; may be empty
-   *
-   * @throws AEADBadTagException if the AEAD tag for any encrypted component of the given handshake message does not
-   * match the calculated value
-   * @throws ShortBufferException if {@code payload} is too short (after its offset) to hold the plaintext of the
-   * payload included in the given handshake message
-   * @throws IllegalArgumentException if the given message is too short to contain the expected handshake message or if
-   * the given message is larger than the maximum allowed Noise handshake message size
-   *
-   * @see #getPayloadLength(int)
-   */
+  /// Reads the next handshake message, writing the plaintext of the message's payload into the given array and advancing
+  /// this handshake's internal state.
+  ///
+  /// @param message a byte array containing the handshake message to read
+  /// @param messageOffset the position within `message` at which the handshake message begins
+  /// @param messageLength the length of the handshake message within `message`
+  /// @param payload a byte array into which to write the plaintext of the payload included in the given handshake
+  /// message
+  /// @param payloadOffset the position within `payload` at which to begin writing the payload
+  ///
+  /// @return a byte array containing the plaintext of the payload included in the handshake message; may be empty
+  ///
+  /// @throws AEADBadTagException if the AEAD tag for any encrypted component of the given handshake message does not
+  /// match the calculated value
+  /// @throws ShortBufferException if `payload` is too short (after its offset) to hold the plaintext of the
+  /// payload included in the given handshake message
+  /// @throws IllegalArgumentException if the given message is too short to contain the expected handshake message or if
+  /// the given message is larger than the maximum allowed Noise handshake message size
+  ///
+  /// @see #getPayloadLength(int)
   public int readMessage(final byte[] message,
                          final int messageOffset,
                          final int messageLength,
@@ -1029,18 +1002,16 @@ public class NoiseHandshake {
     return decryptAndHash(message, offset, messageLength - offset, payload, payloadOffset);
   }
 
-  /**
-   * Reads the next handshake message, advancing this handshake's internal state.
-   *
-   * @param message the handshake message to read
-   *
-   * @return a new byte buffer containing the plaintext of the payload included in the handshake message; may be empty
-   *
-   * @throws AEADBadTagException if the AEAD tag for any encrypted component of the given handshake message does not
-   * match the calculated value
-   * @throws IllegalArgumentException if the given message is too short to contain the expected handshake message or if
-   * the given message is larger than the maximum allowed Noise handshake message size
-   */
+  /// Reads the next handshake message, advancing this handshake's internal state.
+  ///
+  /// @param message the handshake message to read
+  ///
+  /// @return a new byte buffer containing the plaintext of the payload included in the handshake message; may be empty
+  ///
+  /// @throws AEADBadTagException if the AEAD tag for any encrypted component of the given handshake message does not
+  /// match the calculated value
+  /// @throws IllegalArgumentException if the given message is too short to contain the expected handshake message or if
+  /// the given message is larger than the maximum allowed Noise handshake message size
   public ByteBuffer readMessage(final ByteBuffer message) throws AEADBadTagException {
     checkInboundMessageSize(message.remaining());
 
@@ -1056,30 +1027,28 @@ public class NoiseHandshake {
     return payload.flip();
   }
 
-  /**
-   * <p>Reads the next handshake message, writing the plaintext of the message's payload into the given buffer and
-   * advancing this handshake's internal state.</p>
-   *
-   * <p>All {@code message.remaining()} bytes starting at {@code message.position()} are processed. Upon return,
-   * the message buffer's position will be equal to its limit; its limit will not have changed. The payload buffer's
-   * position will have advanced by n, where n is the value returned by this method; the payload buffer's limit will not
-   * have changed.</p>
-   *
-   * @param message a byte buffer containing the handshake message to read
-   * @param payload a byte buffer into which to write the plaintext of the payload included in the given handshake
-   * message
-   *
-   * @return the number of bytes written to {@code payload}
-   *
-   * @throws AEADBadTagException if the AEAD tag for any encrypted component of the given handshake message does not
-   * match the calculated value
-   * @throws ShortBufferException if {@code payload} does not have enough remaining capacity to hold the plaintext of
-   * the payload included in the given handshake message
-   * @throws IllegalArgumentException if the given message is too short to contain the expected handshake message or if
-   * the given message is larger than the maximum allowed Noise handshake message size
-   *
-   * @see #getPayloadLength(int)
-   */
+  /// Reads the next handshake message, writing the plaintext of the message's payload into the given buffer and
+  /// advancing this handshake's internal state.
+  ///
+  /// All `message.remaining()` bytes starting at `message.position()` are processed. Upon return,
+  /// the message buffer's position will be equal to its limit; its limit will not have changed. The payload buffer's
+  /// position will have advanced by n, where n is the value returned by this method; the payload buffer's limit will not
+  /// have changed.
+  ///
+  /// @param message a byte buffer containing the handshake message to read
+  /// @param payload a byte buffer into which to write the plaintext of the payload included in the given handshake
+  /// message
+  ///
+  /// @return the number of bytes written to `payload`
+  ///
+  /// @throws AEADBadTagException if the AEAD tag for any encrypted component of the given handshake message does not
+  /// match the calculated value
+  /// @throws ShortBufferException if `payload` does not have enough remaining capacity to hold the plaintext of
+  /// the payload included in the given handshake message
+  /// @throws IllegalArgumentException if the given message is too short to contain the expected handshake message or if
+  /// the given message is larger than the maximum allowed Noise handshake message size
+  ///
+  /// @see #getPayloadLength(int)
   public int readMessage(final ByteBuffer message,
                          final ByteBuffer payload) throws ShortBufferException, AEADBadTagException {
 
@@ -1239,49 +1208,45 @@ public class NoiseHandshake {
     }
   }
 
-  /**
-   * "Falls back" to the named handshake pattern, transferring any appropriate static/ephemeral keys and an empty
-   * collection of pre-shared keys.
-   *
-   * @param handshakePatternName the name of the handshake pattern to which to fall back; must be a pattern with a
-   *                             "fallback" modifier
-   *
-   * @return a new Noise handshake instance that implements the given fallback handshake pattern
-   *
-   * @throws NoSuchPatternException if the given fallback pattern name is not a recognized Noise handshake pattern name
-   * or cannot be derived from a recognized Noise handshake pattern
-   * @throws IllegalArgumentException if the given fallback pattern name is not a fallback pattern
-   * @throws IllegalStateException if the given fallback pattern requires key material not available to the current
-   * handshake
-   *
-   * @see <a href="https://noiseprotocol.org/noise.html#the-fallback-modifier">The Noise Protocol Framework - The fallback modifier</a>
-   *
-   * @see HandshakePattern#isFallbackPattern()
-   */
+  /// "Falls back" to the named handshake pattern, transferring any appropriate static/ephemeral keys and an empty
+  /// collection of pre-shared keys.
+  ///
+  /// @param handshakePatternName the name of the handshake pattern to which to fall back; must be a pattern with a
+  ///                             "fallback" modifier
+  ///
+  /// @return a new Noise handshake instance that implements the given fallback handshake pattern
+  ///
+  /// @throws NoSuchPatternException if the given fallback pattern name is not a recognized Noise handshake pattern name
+  /// or cannot be derived from a recognized Noise handshake pattern
+  /// @throws IllegalArgumentException if the given fallback pattern name is not a fallback pattern
+  /// @throws IllegalStateException if the given fallback pattern requires key material not available to the current
+  /// handshake
+  ///
+  /// @see <a href="https://noiseprotocol.org/noise.html#the-fallback-modifier">The Noise Protocol Framework - The fallback modifier</a>
+  ///
+  /// @see HandshakePattern#isFallbackPattern()
   public NoiseHandshake fallbackTo(final String handshakePatternName) throws NoSuchPatternException {
     return fallbackTo(handshakePatternName, null);
   }
 
-  /**
-   * "Falls back" to the named handshake pattern, transferring any appropriate static/ephemeral keys and the given
-   * collection of pre-shared keys.
-   *
-   * @param handshakePatternName the name of the handshake pattern to which to fall back; must be a pattern with a
-   *                             "fallback" modifier
-   * @param preSharedKeys the pre-shared keys to use in the fallback handshake; may be {@code null}
-   *
-   * @return a new Noise handshake instance that implements the given fallback handshake pattern
-   *
-   * @throws NoSuchPatternException if the given fallback pattern name is not a recognized Noise handshake pattern name
-   * or cannot be derived from a recognized Noise handshake pattern
-   * @throws IllegalArgumentException if the given fallback pattern name is not a fallback pattern
-   * @throws IllegalStateException if the given fallback pattern requires key material not available to the current
-   * handshake
-   *
-   * @see <a href="https://noiseprotocol.org/noise.html#the-fallback-modifier">The Noise Protocol Framework - The fallback modifier</a>
-   *
-   * @see HandshakePattern#isFallbackPattern()
-   */
+  /// "Falls back" to the named handshake pattern, transferring any appropriate static/ephemeral keys and the given
+  /// collection of pre-shared keys.
+  ///
+  /// @param handshakePatternName the name of the handshake pattern to which to fall back; must be a pattern with a
+  ///                             "fallback" modifier
+  /// @param preSharedKeys the pre-shared keys to use in the fallback handshake; may be `null`
+  ///
+  /// @return a new Noise handshake instance that implements the given fallback handshake pattern
+  ///
+  /// @throws NoSuchPatternException if the given fallback pattern name is not a recognized Noise handshake pattern name
+  /// or cannot be derived from a recognized Noise handshake pattern
+  /// @throws IllegalArgumentException if the given fallback pattern name is not a fallback pattern
+  /// @throws IllegalStateException if the given fallback pattern requires key material not available to the current
+  /// handshake
+  ///
+  /// @see <a href="https://noiseprotocol.org/noise.html#the-fallback-modifier">The Noise Protocol Framework - The fallback modifier</a>
+  ///
+  /// @see HandshakePattern#isFallbackPattern()
   public NoiseHandshake fallbackTo(final String handshakePatternName, @Nullable final List<byte[]> preSharedKeys) throws NoSuchPatternException {
     if (hasFallenBack) {
       throw new IllegalStateException("Handshake has already fallen back to another pattern");
@@ -1344,18 +1309,16 @@ public class NoiseHandshake {
         preSharedKeys);
   }
 
-  /**
-   * Builds an interactive Noise transport object from this handshake. This method may be called exactly once, only if
-   * this is an interactive (i.e. not one-way) handshake, and only when the handshake is done.
-   *
-   * @return an interactive Noise transport object derived from this completed handshake
-   *
-   * @throws IllegalStateException if this is a one-way handshake, the handshake has not finished, or this handshake has
-   * previously been "split" into a Noise transport object
-   *
-   * @see #isDone()
-   * @see #isOneWayHandshake()
-   */
+  /// Builds an interactive Noise transport object from this handshake. This method may be called exactly once, only if
+  /// this is an interactive (i.e. not one-way) handshake, and only when the handshake is done.
+  ///
+  /// @return an interactive Noise transport object derived from this completed handshake
+  ///
+  /// @throws IllegalStateException if this is a one-way handshake, the handshake has not finished, or this handshake has
+  /// previously been "split" into a Noise transport object
+  ///
+  /// @see #isDone()
+  /// @see #isOneWayHandshake()
   public NoiseTransport toTransport() {
     if (handshakePattern.isOneWayPattern()) {
       throw new IllegalStateException("Cannot split a handshake for a one-way pattern into an interactive transport instance");
@@ -1364,19 +1327,17 @@ public class NoiseHandshake {
     return split();
   }
 
-  /**
-   * Builds a read-only Noise transport object from this handshake. This method may be called exactly once, only if
-   * this is a one-way handshake, only if this is the handshake for the responder, and only when the handshake is done.
-   *
-   * @return a read-only Noise transport object derived from this completed handshake
-   *
-   * @throws IllegalStateException if this is not a one-way handshake, if this method is called on the initiator side
-   * of a one-way handshake, if the handshake has not finished, or this handshake has previously been "split" into a
-   * Noise transport object
-   *
-   * @see #isDone()
-   * @see #isOneWayHandshake()
-   */
+  /// Builds a read-only Noise transport object from this handshake. This method may be called exactly once, only if
+  /// this is a one-way handshake, only if this is the handshake for the responder, and only when the handshake is done.
+  ///
+  /// @return a read-only Noise transport object derived from this completed handshake
+  ///
+  /// @throws IllegalStateException if this is not a one-way handshake, if this method is called on the initiator side
+  /// of a one-way handshake, if the handshake has not finished, or this handshake has previously been "split" into a
+  /// Noise transport object
+  ///
+  /// @see #isDone()
+  /// @see #isOneWayHandshake()
   public NoiseTransportReader toTransportReader() {
     if (!handshakePattern.isOneWayPattern()) {
       throw new IllegalStateException("Interactive handshakes may not be split into one-way transport objects");
@@ -1389,19 +1350,17 @@ public class NoiseHandshake {
     return split();
   }
 
-  /**
-   * Builds a write-only Noise transport object from this handshake. This method may be called exactly once, only if
-   * this is a one-way handshake, only if this is the handshake for the initiator, and only when the handshake is done.
-   *
-   * @return a read-only Noise transport object derived from this completed handshake
-   *
-   * @throws IllegalStateException if this is not a one-way handshake, if this method is called on the responder side
-   * of a one-way handshake, if the handshake has not finished, or this handshake has previously been "split" into a
-   * Noise transport object
-   *
-   * @see #isDone()
-   * @see #isOneWayHandshake()
-   */
+  /// Builds a write-only Noise transport object from this handshake. This method may be called exactly once, only if
+  /// this is a one-way handshake, only if this is the handshake for the initiator, and only when the handshake is done.
+  ///
+  /// @return a read-only Noise transport object derived from this completed handshake
+  ///
+  /// @throws IllegalStateException if this is not a one-way handshake, if this method is called on the responder side
+  /// of a one-way handshake, if the handshake has not finished, or this handshake has previously been "split" into a
+  /// Noise transport object
+  ///
+  /// @see #isDone()
+  /// @see #isOneWayHandshake()
   public NoiseTransportWriter toTransportWriter() {
     if (!handshakePattern.isOneWayPattern()) {
       throw new IllegalStateException("Interactive handshakes may not be split into one-way transport objects");
@@ -1440,20 +1399,18 @@ public class NoiseHandshake {
     return new NoiseTransportImpl(readerCipherState, writerCipherState);
   }
 
-  /**
-   * Returns a hash of this handshake's state that uniquely identifies the Noise session. May only be called once the
-   * handshake has been transformed into a transport instance.
-   *
-   * @return a hash of this handshake's state that uniquely identifies the Noise session
-   *
-   * @throws IllegalStateException if this handshake instance has not yet be transformed into a transport instance
-   *
-   * @see <a href="https://noiseprotocol.org/noise.html#channel-binding">The Noise Protocol Framework - Channel binding</a>
-   *
-   * @see #toTransport()
-   * @see #toTransportReader()
-   * @see #toTransportWriter()
-   */
+  /// Returns a hash of this handshake's state that uniquely identifies the Noise session. May only be called once the
+  /// handshake has been transformed into a transport instance.
+  ///
+  /// @return a hash of this handshake's state that uniquely identifies the Noise session
+  ///
+  /// @throws IllegalStateException if this handshake instance has not yet be transformed into a transport instance
+  ///
+  /// @see <a href="https://noiseprotocol.org/noise.html#channel-binding">The Noise Protocol Framework - Channel binding</a>
+  ///
+  /// @see #toTransport()
+  /// @see #toTransportReader()
+  /// @see #toTransportWriter()
   public byte[] getHash() {
     if (!hasSplit) {
       throw new IllegalStateException("Cannot retrieve a handshake hash until handshake has been split into a transport instance");
