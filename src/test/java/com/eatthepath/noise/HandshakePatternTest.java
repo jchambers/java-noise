@@ -32,7 +32,7 @@ class HandshakePatternTest {
 
 
     {
-      final HandshakePattern expectedXXFallbackPsk0Pattern =HandshakePattern.fromString("""
+      final HandshakePattern expectedXXFallbackPsk0Pattern = HandshakePattern.fromString("""
           XXfallback+psk0:
             -> e
             ...
@@ -175,6 +175,136 @@ class HandshakePatternTest {
   @Test
   void withNossModifierNoSsToken() {
     assertThrows(IllegalArgumentException.class, () -> HandshakePattern.getInstance("N").withModifier("noss"));
+  }
+
+  @ParameterizedTest
+  @MethodSource
+  void withMlkemModifier(final HandshakePattern expectedMlkemPattern) throws NoSuchPatternException {
+    final String fundamentalPatternName = HandshakePattern.getFundamentalPatternName(expectedMlkemPattern.getName());
+    final List<String> precedingModifiers = HandshakePattern.getModifiers(expectedMlkemPattern.getName()).stream()
+        .takeWhile(modifier -> !modifier.equals("mlkem"))
+        .toList();
+
+    HandshakePattern basePattern = HandshakePattern.getInstance(fundamentalPatternName);
+
+    for (final String modifier : precedingModifiers) {
+      basePattern = basePattern.withModifier(modifier);
+    }
+
+    assertEquals(expectedMlkemPattern, basePattern.withModifier("mlkem"));
+  }
+
+  private static List<HandshakePattern> withMlkemModifier() {
+    return List.of(
+        HandshakePattern.fromString("""
+            Nmlkem:
+              <- s
+              ...
+              -> skem
+            """),
+
+        HandshakePattern.fromString("""
+            NNmlkem:
+              -> e
+              <- ekem
+            """),
+
+        HandshakePattern.fromString("""
+            NKmlkem:
+              <- s
+              ...
+              -> e, skem
+              <- ekem
+            """),
+
+        HandshakePattern.fromString("""
+            NX1mlkem:
+              -> e
+              <- ekem, s
+              -> skem
+            """),
+
+        HandshakePattern.fromString("""
+            X1Nmlkem:
+              -> e
+              <- ekem
+              -> s
+              <- skem
+            """),
+
+        HandshakePattern.fromString("""
+            X1Kmlkem:
+              <- s
+              ...
+              -> e, skem
+              <- ekem
+              -> s
+              <- skem
+            """),
+
+        HandshakePattern.fromString("""
+            X1X1mlkem:
+              -> e
+              <- ekem, s
+              -> skem, s
+              <- skem
+            """),
+
+        HandshakePattern.fromString("""
+            KNmlkem:
+              -> s
+              ...
+              -> e
+              <- ekem, skem
+            """),
+
+        HandshakePattern.fromString("""
+            KKnoss+mlkem:
+              -> s
+              <- s
+              ...
+              -> e, skem
+              <- ekem, skem
+            """),
+
+        HandshakePattern.fromString("""
+            KX1mlkem:
+              -> s
+              ...
+              -> e
+              <- ekem, skem, s
+              -> skem
+            """),
+
+        HandshakePattern.fromString("""
+            INmlkem:
+              -> e, s
+              <- ekem, skem
+            """),
+
+        HandshakePattern.fromString("""
+            IKnoss+mlkem:
+              <- s
+              ...
+              -> e, skem, s
+              <- ekem, skem
+            """),
+
+        HandshakePattern.fromString("""
+            IX1mlkem:
+              -> e, s
+              <- ekem, skem, s
+              -> skem
+            """),
+
+        HandshakePattern.fromString("""
+            IKnoss+psk0+mlkem:
+              <- s
+              ...
+              -> psk, r, e, skem, s
+              <- ekem, skem
+            """)
+    );
   }
 
   @Test

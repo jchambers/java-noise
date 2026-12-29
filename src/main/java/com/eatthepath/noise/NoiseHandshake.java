@@ -340,6 +340,7 @@ public class NoiseHandshake {
 
                 yield ephemeralPublicKey;
               }
+
               case S -> {
                 final PublicKey staticPublicKey;
 
@@ -355,7 +356,8 @@ public class NoiseHandshake {
 
                 yield staticPublicKey;
               }
-              case EE, ES, SE, SS, PSK ->
+
+              case EE, ES, SE, SS, PSK, EKEM, SKEM, R ->
                   throw new IllegalArgumentException("Key-mixing tokens must not appear in pre-messages");
             }))
         .forEach(publicKey -> mixHash(keyAgreement.serializePublicKey(publicKey)));

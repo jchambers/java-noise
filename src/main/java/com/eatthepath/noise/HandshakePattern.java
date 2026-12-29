@@ -373,19 +373,19 @@ class HandshakePattern {
     ES,
     SE,
     SS,
-    PSK;
+    PSK,
+    EKEM,
+    SKEM,
+    R;
 
     static Token fromString(final String string) {
-      return switch (string) {
-        case "e", "E" -> E;
-        case "s", "S" -> S;
-        case "ee", "EE" -> EE;
-        case "es", "ES" -> ES;
-        case "se", "SE" -> SE;
-        case "ss", "SS" -> SS;
-        case "psk", "PSK" -> PSK;
-        default -> throw new IllegalArgumentException("Unrecognized token: " + string);
-      };
+      for (final Token token : Token.values()) {
+        if (token.name().equalsIgnoreCase(string)) {
+          return token;
+        }
+      }
+
+      throw new IllegalArgumentException("Unrecognized token: " + string);
     }
   }
 
@@ -476,6 +476,8 @@ class HandshakePattern {
       modifiedMessagePatterns = getPatternsWithFallbackModifier();
     } else if ("noss".equals(modifier)) {
       modifiedMessagePatterns = getPatternsWithNoSsModifier();
+    } else if ("mlkem".equals(modifier)) {
+      modifiedMessagePatterns = getPatternsWithMlkemModifier();
     } else if (modifier.startsWith("psk")) {
       modifiedMessagePatterns = getPatternsWithPskModifier(modifier);
     } else {
@@ -518,6 +520,82 @@ class HandshakePattern {
                 Arrays.stream(messagePattern.tokens()).filter(token -> token != Token.SS).toArray(Token[]::new)))
             .toArray(MessagePattern[]::new)
     };
+  }
+
+  private MessagePattern[][] getPatternsWithMlkemModifier() {
+    if (patternsContainToken(Token.SS, null, getHandshakeMessagePatterns())) {
+      throw new IllegalArgumentException("Cannot apply \"mlkem\" modifier to patterns that contain `SS` tokens");
+    }
+
+    if (patternsContainToken(Token.SE, NoiseHandshake.Role.INITIATOR, getHandshakeMessagePatterns())) {
+      throw new IllegalArgumentException("Cannot apply \"mlkem\" modifier to patterns that contain `SE` tokens in initiator messages");
+    }
+
+    if (patternsContainToken(Token.ES, NoiseHandshake.Role.RESPONDER, getHandshakeMessagePatterns())) {
+      throw new IllegalArgumentException("Cannot apply \"mlkem\" modifier to patterns that contain `ES` tokens in responder messages");
+    }
+
+    // TODO The Noise specification says that an `E` token can appear in a pre-message, but the use case isn't obvious
+    //  and none of the fundamental patterns have one. Follow up and see if this is really A Thing.
+
+    // Remove any `E` token not followed by `EE` in a later message. `EE` tokens can't appear in pre-messages, which
+    // simplifies the search a bit.
+    @Nullable final Integer lastHandshakeMessageWithEeToken = getLastHandshakeMessageWithEeToken();
+
+    final MessagePattern[] modifiedPreMessagePatterns = Arrays.stream(getPreMessagePatterns())
+        .map(messagePattern -> new MessagePattern(messagePattern.sender(),
+            Arrays.stream(messagePattern.tokens())
+                .filter(token -> lastHandshakeMessageWithEeToken != null || token != Token.E)
+                .toArray(Token[]::new)))
+        .toArray(MessagePattern[]::new);
+
+    final MessagePattern[] modifiedHandshakeMessagePatterns = new MessagePattern[getHandshakeMessagePatterns().length];
+
+    for (int i = 0; i < modifiedHandshakeMessagePatterns.length; i++) {
+      final MessagePattern originalMessagePattern = getHandshakeMessagePatterns()[i];
+      final List<Token> modifiedTokens = new ArrayList<>(originalMessagePattern.tokens().length);
+
+      for (final Token token : originalMessagePattern.tokens()) {
+        switch (token) {
+          case E -> {
+            // We should remove any `E` tokens we find if there's no `EE` token at all or if we're aleady at or past the
+            // message that contains the last (presumably only) `EE` token. Or, conversely, we should _keep_ E tokens if
+            // we know for sure there's a later message with an `EE` token.
+            if (lastHandshakeMessageWithEeToken != null && lastHandshakeMessageWithEeToken > i) {
+              modifiedTokens.add(Token.E);
+            }
+          }
+
+          case ES, SE -> modifiedTokens.add(Token.SKEM);
+
+          case EE -> modifiedTokens.add(Token.EKEM);
+
+          case PSK -> {
+            modifiedTokens.add(Token.PSK);
+            modifiedTokens.add(Token.R);
+          }
+
+          default -> modifiedTokens.add(token);
+        }
+      }
+
+      modifiedHandshakeMessagePatterns[i] =
+          new MessagePattern(originalMessagePattern.sender(), modifiedTokens.toArray(Token[]::new));
+    }
+
+    return new MessagePattern[][] { modifiedPreMessagePatterns, modifiedHandshakeMessagePatterns };
+  }
+
+  @Nullable private Integer getLastHandshakeMessageWithEeToken() {
+    for (int i = getHandshakeMessagePatterns().length - 1; i >= 0; i--) {
+      if (Arrays.stream(getHandshakeMessagePatterns()[i].tokens())
+          .anyMatch(token -> token == Token.EE)) {
+
+        return i;
+      }
+    }
+
+    return null;
   }
 
   private MessagePattern[][] getPatternsWithPskModifier(final String modifier) {
