@@ -645,9 +645,7 @@ class HandshakePattern {
   }
 
   boolean isPreSharedKeyHandshake() {
-    return Arrays.stream(getHandshakeMessagePatterns())
-        .flatMap(messagePattern -> Arrays.stream(messagePattern.tokens()))
-        .anyMatch(token -> token == Token.PSK);
+    return patternsContainToken(Token.PSK, null, getHandshakeMessagePatterns());
   }
 
   /// Returns the number of pre-shared keys either party in this handshake must provide prior to beginning the handshake.
@@ -670,10 +668,7 @@ class HandshakePattern {
   boolean requiresLocalStaticKeyPair(final NoiseHandshake.Role role) {
     // The given role needs a local static key pair if any pre-handshake message or handshake message involves that role
     // sending a static key to the other party
-    return Stream.concat(Arrays.stream(getPreMessagePatterns()), Arrays.stream(getHandshakeMessagePatterns()))
-        .filter(messagePattern -> messagePattern.sender() == role)
-        .flatMap(messagePattern -> Arrays.stream(messagePattern.tokens()))
-        .anyMatch(token -> token == Token.S);
+    return patternsContainToken(Token.S, role, getPreMessagePatterns(), getHandshakeMessagePatterns());
   }
 
   /// Checks whether the party with the given role in this handshake must supply a remote ephemeral public key prior to
@@ -686,10 +681,7 @@ class HandshakePattern {
   boolean requiresRemoteEphemeralPublicKey(final NoiseHandshake.Role role) {
     // The given role needs a remote static key pair if the handshake pattern involves that role receiving an ephemeral
     // key from the other party in a pre-handshake message
-    return Arrays.stream(getPreMessagePatterns())
-        .filter(messagePattern -> messagePattern.sender() != role)
-        .flatMap(messagePattern -> Arrays.stream(messagePattern.tokens()))
-        .anyMatch(token -> token == Token.E);
+    return patternsContainToken(Token.E, role.getPeer(), getPreMessagePatterns());
   }
 
   /// Checks whether the party with the given role in this handshake must supply a remote static public key prior to
@@ -702,10 +694,26 @@ class HandshakePattern {
   boolean requiresRemoteStaticPublicKey(final NoiseHandshake.Role role) {
     // The given role needs a remote static key pair if the handshake pattern involves that role receiving a static key
     // from the other party in a pre-handshake message
-    return Arrays.stream(getPreMessagePatterns())
-        .filter(messagePattern -> messagePattern.sender() != role)
+    return patternsContainToken(Token.S, role.getPeer(), getPreMessagePatterns());
+  }
+
+  /// Tests whether a collection of patterns contains a specific token.
+  ///
+  /// @param token the token to find in the given `patterns`
+  /// @param role the message sender whose messages to search for the given `token`; if specificed, only messages sent
+  /// by the given role will be considered, and all messages will be considered if `role` is `null`
+  /// @param patterns the patterns to search for the given `token`
+  ///
+  /// @return `true` if a message pattern sent by the given `role` contains the given `token` or `false` otherwise
+  private static boolean patternsContainToken(final Token token,
+                                              @Nullable final NoiseHandshake.Role role,
+                                              final MessagePattern[]... patterns) {
+
+    return Arrays.stream(patterns)
+        .flatMap(Arrays::stream)
+        .filter(messagePattern -> role == null || messagePattern.sender() == role)
         .flatMap(messagePattern -> Arrays.stream(messagePattern.tokens()))
-        .anyMatch(token -> token == Token.S);
+        .anyMatch(t -> t == token);
   }
 
   @Override

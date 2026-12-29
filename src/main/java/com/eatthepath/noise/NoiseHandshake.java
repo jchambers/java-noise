@@ -179,7 +179,17 @@ public class NoiseHandshake {
     INITIATOR,
 
     /// Indicates that a party is the responder in a Noise handshake.
-    RESPONDER
+    RESPONDER;
+
+    /// Returns this role's peer in a handshake.
+    ///
+    /// @return this role's peer
+    Role getPeer() {
+      return switch (this) {
+        case INITIATOR -> RESPONDER;
+        case RESPONDER -> INITIATOR;
+      };
+    }
   }
 
   NoiseHandshake(final Role role,
