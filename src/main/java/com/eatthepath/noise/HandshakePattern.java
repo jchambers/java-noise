@@ -6,10 +6,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/**
- * A handshake pattern specifies the sequential exchange of messages that comprise a Noise handshake. Callers generally
- * do not need to interact directly with handshake patterns.
- */
+/// A handshake pattern specifies the sequential exchange of messages that comprise a Noise handshake. Callers generally
+/// do not need to interact directly with handshake patterns.
 class HandshakePattern {
 
   private final String name;
@@ -391,11 +389,9 @@ class HandshakePattern {
     }
   }
 
-  /**
-   * Returns the name of this handshake pattern.
-   *
-   * @return the name of this handshake pattern
-   */
+  /// Returns the name of this handshake pattern.
+  ///
+  /// @return the name of this handshake pattern
   String getName() {
     return name;
   }
@@ -408,15 +404,13 @@ class HandshakePattern {
     return handshakeMessagePatterns;
   }
 
-  /**
-   * Returns a {@code HandshakePattern} instance for the handshake pattern with the given name.
-   *
-   * @param name the name of the handshake pattern for which to retrieve a {@code HandshakePattern} instance
-   *
-   * @return a {@code HandshakePattern} instance for the given handshake pattern name
-   *
-   * @throws NoSuchPatternException if the given cannot be resolved to a Noise handshake pattern
-   */
+  /// Returns a `HandshakePattern` instance for the handshake pattern with the given name.
+  ///
+  /// @param name the name of the handshake pattern for which to retrieve a `HandshakePattern` instance
+  ///
+  /// @return a `HandshakePattern` instance for the given handshake pattern name
+  ///
+  /// @throws NoSuchPatternException if the given cannot be resolved to a Noise handshake pattern
   static HandshakePattern getInstance(final String name) throws NoSuchPatternException {
     if (FUNDAMENTAL_PATTERNS_BY_NAME.containsKey(name)) {
       return FUNDAMENTAL_PATTERNS_BY_NAME.get(name);
@@ -635,14 +629,12 @@ class HandshakePattern {
     return new HandshakePattern.MessagePattern(sender, tokens);
   }
 
-  /**
-   * Checks whether this is a one-way handshake pattern.
-   *
-   * @return {@code true} if this is a one-way handshake pattern or {@code false} if it is an interactive handshake
-   * pattern
-   *
-   * @see <a href="https://noiseprotocol.org/noise.html#one-way-handshake-patterns">The Noise Protocol Framework - One-way handshake patterns</a>
-   */
+  /// Checks whether this is a one-way handshake pattern.
+  ///
+  /// @return `true` if this is a one-way handshake pattern or `false` if it is an interactive handshake
+  /// pattern
+  ///
+  /// @see <a href="https://noiseprotocol.org/noise.html#one-way-handshake-patterns">The Noise Protocol Framework - One-way handshake patterns</a>
   boolean isOneWayPattern() {
     return Arrays.stream(getHandshakeMessagePatterns())
         .allMatch(messagePattern -> messagePattern.sender() == NoiseHandshake.Role.INITIATOR);
@@ -658,11 +650,9 @@ class HandshakePattern {
         .anyMatch(token -> token == Token.PSK);
   }
 
-  /**
-   * Returns the number of pre-shared keys either party in this handshake must provide prior to beginning the handshake.
-   *
-   * @return the number of pre-shared keys either party in this handshake must provide prior to beginning the handshake
-   */
+  /// Returns the number of pre-shared keys either party in this handshake must provide prior to beginning the handshake.
+  ///
+  /// @return the number of pre-shared keys either party in this handshake must provide prior to beginning the handshake
   int getRequiredPreSharedKeyCount() {
     return Math.toIntExact(Arrays.stream(getHandshakeMessagePatterns())
         .flatMap(messagePattern -> Arrays.stream(messagePattern.tokens()))
@@ -670,15 +660,13 @@ class HandshakePattern {
         .count());
   }
 
-  /**
-   * Checks whether the party with the given role in this handshake must supply a local static key pair prior to
-   * beginning the handshake.
-   *
-   * @param role the role of the party in this handshake
-   *
-   * @return {@code true} if the given party must provide a local static key pair prior to beginning the handshake or
-   * {@code false} otherwise
-   */
+  /// Checks whether the party with the given role in this handshake must supply a local static key pair prior to
+  /// beginning the handshake.
+  ///
+  /// @param role the role of the party in this handshake
+  ///
+  /// @return `true` if the given party must provide a local static key pair prior to beginning the handshake or
+  /// `false` otherwise
   boolean requiresLocalStaticKeyPair(final NoiseHandshake.Role role) {
     // The given role needs a local static key pair if any pre-handshake message or handshake message involves that role
     // sending a static key to the other party
@@ -688,15 +676,13 @@ class HandshakePattern {
         .anyMatch(token -> token == Token.S);
   }
 
-  /**
-   * Checks whether the party with the given role in this handshake must supply a remote ephemeral public key prior to
-   * beginning the handshake.
-   *
-   * @param role the role of the party in this handshake
-   *
-   * @return {@code true} if the given party must provide a remote ephemeral public key prior to beginning the handshake
-   * or {@code false} otherwise
-   */
+  /// Checks whether the party with the given role in this handshake must supply a remote ephemeral public key prior to
+  /// beginning the handshake.
+  ///
+  /// @param role the role of the party in this handshake
+  ///
+  /// @return `true` if the given party must provide a remote ephemeral public key prior to beginning the handshake
+  /// or `false` otherwise
   boolean requiresRemoteEphemeralPublicKey(final NoiseHandshake.Role role) {
     // The given role needs a remote static key pair if the handshake pattern involves that role receiving an ephemeral
     // key from the other party in a pre-handshake message
@@ -706,15 +692,13 @@ class HandshakePattern {
         .anyMatch(token -> token == Token.E);
   }
 
-  /**
-   * Checks whether the party with the given role in this handshake must supply a remote static public key prior to
-   * beginning the handshake.
-   *
-   * @param role the role of the party in this handshake
-   *
-   * @return {@code true} if the given party must provide a remote static public key prior to beginning the handshake or
-   * {@code false} otherwise
-   */
+  /// Checks whether the party with the given role in this handshake must supply a remote static public key prior to
+  /// beginning the handshake.
+  ///
+  /// @param role the role of the party in this handshake
+  ///
+  /// @return `true` if the given party must provide a remote static public key prior to beginning the handshake or
+  /// `false` otherwise
   boolean requiresRemoteStaticPublicKey(final NoiseHandshake.Role role) {
     // The given role needs a remote static key pair if the handshake pattern involves that role receiving a static key
     // from the other party in a pre-handshake message
@@ -749,15 +733,13 @@ class HandshakePattern {
     return stringBuilder.toString();
   }
 
-  /**
-   * Tests whether this handshake pattern is equal to another object. This handshake pattern is equal to the given
-   * object if the given object is also a handshake pattern and has the same name and message patterns as this handshake
-   * pattern.
-   *
-   * @param o the other object with which to check equality
-   *
-   * @return {@code true} if this handshake pattern is equal to the given object or {@code false} otherwise
-   */
+  /// Tests whether this handshake pattern is equal to another object. This handshake pattern is equal to the given
+  /// object if the given object is also a handshake pattern and has the same name and message patterns as this handshake
+  /// pattern.
+  ///
+  /// @param o the other object with which to check equality
+  ///
+  /// @return `true` if this handshake pattern is equal to the given object or `false` otherwise
   @Override
   public boolean equals(final Object o) {
     if (this == o) {
@@ -771,11 +753,9 @@ class HandshakePattern {
     }
   }
 
-  /**
-   * Returns a hash code value for this handshake pattern.
-   *
-   * @return a hash code value for this handshake pattern
-   */
+  /// Returns a hash code value for this handshake pattern.
+  ///
+  /// @return a hash code value for this handshake pattern
   @Override
   public int hashCode() {
     int result = Objects.hash(name);
