@@ -18,6 +18,14 @@ public interface NoiseKeyAgreement {
   ///   <dt>448</dt>
   ///   <dd>Returns a Noise key agreement implementation backed by the [KeyAgreement] returned by the
   ///   most preferred security provider that supports the "X448" algorithm</dd>
+  ///
+  ///   <dt>P384</dt>
+  ///   <dd>Returns a Noise key agreement implementation backed by the [KeyAgreement] returned by the
+  ///   most preferred security provider that supports the "P384" algorithm</dd>
+  ///
+  ///   <dt>P521</dt>
+  ///   <dd>Returns a Noise key agreement implementation backed by the [KeyAgreement] returned by the
+  ///   most preferred security provider that supports the "P521" algorithm</dd>
   /// </dl>
   ///
   /// @param noiseKeyAgreementName the name of the Noise key agreement algorithm for which to return a concrete
@@ -34,6 +42,8 @@ public interface NoiseKeyAgreement {
     return switch (noiseKeyAgreementName) {
       case "25519" -> new X25519KeyAgreement();
       case "448" -> new X448KeyAgreement();
+      case "P384" -> new P384KeyAgreement();
+      case "P521" -> new P521KeyAgreement();
       default -> throw new IllegalArgumentException("Unrecognized key agreement name: " + noiseKeyAgreementName);
     };
   }
