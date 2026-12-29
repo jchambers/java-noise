@@ -7,8 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        distribution: ['adopt', 'temurin']
-        java: [17, 21]
+        distribution: ['temurin']
+        java: [25]
       fail-fast: false
     name: JDK ${{ matrix.java }} (${{ matrix.distribution }})
 
