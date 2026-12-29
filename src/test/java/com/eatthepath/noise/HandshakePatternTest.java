@@ -143,6 +143,40 @@ class HandshakePatternTest {
     assertEquals(expectedXXFallbackPattern,  HandshakePattern.getInstance("XX").withModifier("fallback"));
   }
 
+  @ParameterizedTest
+  @MethodSource
+  void withNoSsModifier(final HandshakePattern expectedNoSsPattern) throws NoSuchPatternException {
+    final String fundamentalPatternName = HandshakePattern.getFundamentalPatternName(expectedNoSsPattern.getName());
+
+    assertEquals(expectedNoSsPattern, HandshakePattern.getInstance(fundamentalPatternName).withModifier("noss"));
+  }
+
+  private static List<HandshakePattern> withNoSsModifier() {
+    return List.of(
+        HandshakePattern.fromString("""
+            KKnoss:
+               -> s
+               <- s
+               ...
+               -> e, es
+               <- e, ee, se
+            """),
+
+        HandshakePattern.fromString("""
+            IKnoss:
+              <- s
+              ...
+              -> e, es, s
+              <- e, ee, se
+            """)
+    );
+  }
+
+  @Test
+  void withNossModifierNoSsToken() {
+    assertThrows(IllegalArgumentException.class, () -> HandshakePattern.getInstance("N").withModifier("noss"));
+  }
+
   @Test
   void withPskModifier() throws NoSuchPatternException {
     {

@@ -474,6 +474,8 @@ class HandshakePattern {
 
     if ("fallback".equals(modifier)) {
       modifiedMessagePatterns = getPatternsWithFallbackModifier();
+    } else if ("noss".equals(modifier)) {
+      modifiedMessagePatterns = getPatternsWithNoSsModifier();
     } else if (modifier.startsWith("psk")) {
       modifiedMessagePatterns = getPatternsWithPskModifier(modifier);
     } else {
@@ -501,6 +503,21 @@ class HandshakePattern {
         0, getHandshakeMessagePatterns().length - 1);
 
     return new MessagePattern[][] { modifiedPreMessagePatterns, modifiedHandshakeMessagePatterns };
+  }
+
+  private MessagePattern[][] getPatternsWithNoSsModifier() {
+    if (!patternsContainToken(Token.SS, null, getHandshakeMessagePatterns())) {
+      throw new IllegalArgumentException("Cannot apply \"noss\" modifier to a handshake pattern without an SS token");
+    }
+
+    return new MessagePattern[][] {
+        // The SS token can't appear in a pre-message, so we can just return those as they are
+        getPreMessagePatterns(),
+        Arrays.stream(getHandshakeMessagePatterns())
+            .map(messagePattern -> new MessagePattern(messagePattern.sender(),
+                Arrays.stream(messagePattern.tokens()).filter(token -> token != Token.SS).toArray(Token[]::new)))
+            .toArray(MessagePattern[]::new)
+    };
   }
 
   private MessagePattern[][] getPatternsWithPskModifier(final String modifier) {
