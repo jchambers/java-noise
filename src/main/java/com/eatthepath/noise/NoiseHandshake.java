@@ -1,8 +1,6 @@
 package com.eatthepath.noise;
 
-import com.eatthepath.noise.component.NoiseCipher;
-import com.eatthepath.noise.component.NoiseHash;
-import com.eatthepath.noise.component.NoiseKeyAgreement;
+import com.eatthepath.noise.component.*;
 
 import javax.annotation.Nullable;
 import javax.crypto.AEADBadTagException;
@@ -210,6 +208,16 @@ public class NoiseHandshake {
     this.cipherState = new CipherState(noiseCipher);
     this.noiseHash = noiseHash;
     this.keyAgreement = keyAgreement;
+
+    if (handshakePattern.hasModifier("mlkem")) {
+      if (!(keyAgreement instanceof NoiseKeyEncapsulationMechanism)) {
+        throw new IllegalArgumentException("Key agreement algorithm must be a key encapsulation mechanism when using \"mlkem\" modifier");
+      }
+    } else {
+      if (keyAgreement instanceof NoiseKeyEncapsulationMechanism) {
+        throw new IllegalArgumentException("Key encapsulation mechanisms may not be used for key agreement without \"mlkem\" modifier");
+      }
+    }
 
     if (handshakePattern.requiresLocalStaticKeyPair(role)) {
       if (localStaticKeyPair == null) {
@@ -543,13 +551,18 @@ public class NoiseHandshake {
       throw new IllegalArgumentException("Handshake is not currently expecting to send a message");
     }
 
-    return getOutboundMessageLength(handshakePattern, currentMessagePattern, keyAgreement.getPublicKeyLength(), payloadLength);
+    return getOutboundMessageLength(handshakePattern,
+        currentMessagePattern,
+        keyAgreement.getPublicKeyLength(),
+        keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism ? keyEncapsulationMechanism.getEncapsulationLength() : 0,
+        payloadLength);
   }
 
   // Visible for testing
   static int getOutboundMessageLength(final HandshakePattern handshakePattern,
                                       final int message,
                                       final int publicKeyLength,
+                                      final int keyEncapsulationMessageLength,
                                       final int payloadLength) {
 
     if (message < 0 || message >= handshakePattern.getHandshakeMessagePatterns().length) {
@@ -569,6 +582,8 @@ public class NoiseHandshake {
             || token == HandshakePattern.Token.ES
             || token == HandshakePattern.Token.SE
             || token == HandshakePattern.Token.SS
+            || token == HandshakePattern.Token.EKEM
+            || token == HandshakePattern.Token.SKEM
             || token == HandshakePattern.Token.PSK
             || (token == HandshakePattern.Token.E && isPreSharedKeyHandshake));
 
@@ -583,15 +598,24 @@ public class NoiseHandshake {
             hasKey = true;
           }
         }
-        case S -> {
-          messageLength += publicKeyLength;
 
-          if (hasKey) {
-            // If we have a key, then the static key is encrypted and has a 16-byte AEAD tag
-            messageLength += 16;
-          }
+        case S -> {
+          // If we have a key, then the static key is encrypted and has a 16-byte AEAD tag
+          messageLength += publicKeyLength + (hasKey ? 16 : 0);
         }
-        case EE, ES, SE, SS, PSK -> hasKey = true;
+
+        case EKEM -> {
+          messageLength += keyEncapsulationMessageLength;
+          hasKey = true;
+        }
+
+        case SKEM -> {
+          // If we have a key, then the key encapsulation ciphertext is encrypted and has a 16-byte AEAD tag
+          messageLength += keyEncapsulationMessageLength + (hasKey ? 16 : 0);;
+          hasKey = true;
+        }
+
+        case EE, ES, SE, SS, PSK, R -> hasKey = true;
       }
     }
 
@@ -620,15 +644,21 @@ public class NoiseHandshake {
       throw new IllegalStateException("Handshake is not currently expecting to read a message");
     }
 
-    return getPayloadLength(handshakePattern, currentMessagePattern, keyAgreement.getPublicKeyLength(), handshakeMessageLength);
+    return getPayloadLength(handshakePattern,
+        currentMessagePattern,
+        keyAgreement.getPublicKeyLength(),
+        keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism ? keyEncapsulationMechanism.getEncapsulationLength() : 0,
+        handshakeMessageLength);
   }
 
   static int getPayloadLength(final HandshakePattern handshakePattern,
                               final int message,
                               final int publicKeyLength,
+                              final int keyEncapsulationMessageLength,
                               final int ciphertextLength) {
 
-    final int emptyPayloadMessageLength = getOutboundMessageLength(handshakePattern, message, publicKeyLength, 0);
+    final int emptyPayloadMessageLength =
+        getOutboundMessageLength(handshakePattern, message, publicKeyLength, keyEncapsulationMessageLength, 0);
 
     if (ciphertextLength < emptyPayloadMessageLength) {
       throw new IllegalArgumentException("Ciphertext is shorter than minimum expected message length");
@@ -753,6 +783,58 @@ public class NoiseHandshake {
             // This should never happen for buffers we control
             throw new AssertionError("Short buffer for static key component", e);
           }
+        }
+
+        case EKEM -> {
+          if (!(keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism)) {
+            throw new AssertionError("Key agreement algorithm is not a key encapsulation mechanism");
+          }
+
+          if (remoteEphemeralPublicKey == null) {
+            throw new IllegalStateException("No remote ephemeral key available");
+          }
+
+          final EncapsulatedKey encapsulatedKey = keyEncapsulationMechanism.encapsulate(remoteEphemeralPublicKey);
+          System.arraycopy(encapsulatedKey.encapsulationMessage(), 0, message, offset, keyEncapsulationMechanism.getEncapsulationLength());
+
+          mixHash(encapsulatedKey.encapsulationMessage());
+          mixKey(encapsulatedKey.sharedSecret());
+
+          offset += keyEncapsulationMechanism.getEncapsulationLength();
+        }
+
+        case SKEM -> {
+          if (!(keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism)) {
+            throw new AssertionError("Key agreement algorithm is not a key encapsulation mechanism");
+          }
+
+          if (remoteStaticPublicKey == null) {
+            throw new IllegalStateException("No remote static key available");
+          }
+
+          final EncapsulatedKey encapsulatedKey = keyEncapsulationMechanism.encapsulate(remoteStaticPublicKey);
+
+          try {
+            offset += encryptAndHash(encapsulatedKey.encapsulationMessage(), 0, keyEncapsulationMechanism.getEncapsulationLength(), message, offset);
+          } catch (final ShortBufferException e) {
+            // This should never happen for buffers we control
+            throw new AssertionError("Short buffer for static key encapsulation", e);
+          }
+
+          mixKey(encapsulatedKey.sharedSecret());
+        }
+
+        case R -> {
+          // TODO Description in the draft spec is a little fuzzy
+          final byte[] nonce = new byte[16];
+          new SecureRandom().nextBytes(nonce);
+
+          System.arraycopy(nonce, 0, message, offset, nonce.length);
+
+          mixHash(nonce);
+          mixKey(nonce);
+
+          offset += nonce.length;
         }
 
         case EE, ES, SE, SS, PSK -> handleMixKeyToken(token);
@@ -885,6 +967,58 @@ public class NoiseHandshake {
           }
         }
 
+        case EKEM -> {
+          if (!(keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism)) {
+            throw new AssertionError("Key agreement algorithm is not a key encapsulation mechanism");
+          }
+
+          if (remoteEphemeralPublicKey == null) {
+            throw new IllegalStateException("No remote ephemeral key available");
+          }
+
+          final EncapsulatedKey encapsulatedKey = keyEncapsulationMechanism.encapsulate(remoteEphemeralPublicKey);
+          message.put(encapsulatedKey.encapsulationMessage());
+
+          mixHash(encapsulatedKey.encapsulationMessage());
+          mixKey(encapsulatedKey.sharedSecret());
+
+          bytesWritten += keyEncapsulationMechanism.getEncapsulationLength();
+        }
+
+        case SKEM -> {
+          if (!(keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism)) {
+            throw new AssertionError("Key agreement algorithm is not a key encapsulation mechanism");
+          }
+
+          if (remoteStaticPublicKey == null) {
+            throw new IllegalStateException("No remote static key available");
+          }
+
+          final EncapsulatedKey encapsulatedKey = keyEncapsulationMechanism.encapsulate(remoteStaticPublicKey);
+
+          try {
+            bytesWritten += encryptAndHash(ByteBuffer.wrap(encapsulatedKey.encapsulationMessage()), message);
+          } catch (final ShortBufferException e) {
+            // This should never happen for buffers we control
+            throw new AssertionError("Short buffer for static key encapsulation", e);
+          }
+
+          mixKey(encapsulatedKey.sharedSecret());
+        }
+
+        case R -> {
+          // TODO Description in the draft spec is a little fuzzy
+          final byte[] nonce = new byte[16];
+          new SecureRandom().nextBytes(nonce);
+
+          message.put(nonce);
+
+          mixHash(nonce);
+          mixKey(nonce);
+
+          bytesWritten += nonce.length;
+        }
+
         case EE, ES, SE, SS, PSK -> handleMixKeyToken(token);
       }
     }
@@ -1005,6 +1139,57 @@ public class NoiseHandshake {
           offset += staticKeyCiphertextLength;
         }
 
+        case EKEM -> {
+          if (!(keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism)) {
+            throw new AssertionError("Key agreement algorithm is not a key encapsulation mechanism");
+          }
+
+          if (localEphemeralKeyPair == null) {
+            throw new IllegalStateException("No local ephemeral key available");
+          }
+
+          final byte[] encapsulation = new byte[keyEncapsulationMechanism.getEncapsulationLength()];
+          System.arraycopy(message, offset, encapsulation, 0, encapsulation.length);
+
+          final byte[] sharedSecret =
+              keyEncapsulationMechanism.decapsulate(localEphemeralKeyPair.getPrivate(), encapsulation);
+
+          mixHash(encapsulation);
+          mixKey(sharedSecret);
+
+          offset += encapsulation.length;
+        }
+
+        case SKEM -> {
+          if (!(keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism)) {
+            throw new AssertionError("Key agreement algorithm is not a key encapsulation mechanism");
+          }
+
+          if (localStaticKeyPair == null) {
+            throw new IllegalStateException("No local static key available");
+          }
+
+          final int encapsulationCiphertextLength =
+              keyEncapsulationMechanism.getEncapsulationLength() + (cipherState.hasKey() ? 16 : 0);
+
+          final byte[] encapsulation = new byte[keyEncapsulationMechanism.getEncapsulationLength()];
+
+          decryptAndHash(message, offset, encapsulationCiphertextLength, encapsulation, 0);
+          mixKey(keyEncapsulationMechanism.decapsulate(localStaticKeyPair.getPrivate(), encapsulation));
+
+          offset += encapsulationCiphertextLength;
+        }
+
+        case R -> {
+          final byte[] nonce = new byte[16];
+          System.arraycopy(message, offset, nonce, 0, nonce.length);
+
+          mixHash(nonce);
+          mixKey(nonce);
+
+          offset += nonce.length;
+        }
+
         case EE, ES, SE, SS, PSK -> handleMixKeyToken(token);
       }
     }
@@ -1111,6 +1296,52 @@ public class NoiseHandshake {
           message.position(message.position() + staticKeyCiphertextLength);
 
           remoteStaticPublicKey = keyAgreement.deserializePublicKey(staticKeyBytes);
+        }
+
+        case EKEM -> {
+          if (!(keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism)) {
+            throw new AssertionError("Key agreement algorithm is not a key encapsulation mechanism");
+          }
+
+          if (localEphemeralKeyPair == null) {
+            throw new IllegalStateException("No local ephemeral key available");
+          }
+
+          final byte[] encapsulation = new byte[keyEncapsulationMechanism.getEncapsulationLength()];
+          message.get(encapsulation);
+
+          final byte[] sharedSecret =
+              keyEncapsulationMechanism.decapsulate(localEphemeralKeyPair.getPrivate(), encapsulation);
+
+          mixHash(encapsulation);
+          mixKey(sharedSecret);
+        }
+
+        case SKEM -> {
+          if (!(keyAgreement instanceof NoiseKeyEncapsulationMechanism keyEncapsulationMechanism)) {
+            throw new AssertionError("Key agreement algorithm is not a key encapsulation mechanism");
+          }
+
+          if (localStaticKeyPair == null) {
+            throw new IllegalStateException("No local static key available");
+          }
+
+          final int encapsulationCiphertextLength =
+              keyEncapsulationMechanism.getEncapsulationLength() + (cipherState.hasKey() ? 16 : 0);
+
+          final byte[] encapsulation = new byte[keyEncapsulationMechanism.getEncapsulationLength()];
+          final ByteBuffer staticKeyCiphertextSlice = message.slice(message.position(), encapsulationCiphertextLength);
+
+          decryptAndHash(staticKeyCiphertextSlice, ByteBuffer.wrap(encapsulation));
+          mixKey(keyEncapsulationMechanism.decapsulate(localStaticKeyPair.getPrivate(), encapsulation));
+        }
+
+        case R -> {
+          final byte[] nonce = new byte[16];
+          message.get(nonce);
+
+          mixHash(nonce);
+          mixKey(nonce);
         }
 
         case EE, ES, SE, SS, PSK -> handleMixKeyToken(token);
@@ -1317,8 +1548,7 @@ public class NoiseHandshake {
         fallbackLocalStaticKeyPair,
         localEphemeralKeyPair,
         fallbackRemoteStaticPublicKey,
-        fallbackRemoteEphemeralPublicKey,
-        preSharedKeys);
+        fallbackRemoteEphemeralPublicKey, preSharedKeys);
   }
 
   /// Builds an interactive Noise transport object from this handshake. This method may be called exactly once, only if

@@ -404,6 +404,10 @@ class HandshakePattern {
     return handshakeMessagePatterns;
   }
 
+  boolean hasModifier(final String modifier) {
+    return getModifiers(getName()).contains(modifier);
+  }
+
   /// Returns a `HandshakePattern` instance for the handshake pattern with the given name.
   ///
   /// @param name the name of the handshake pattern for which to retrieve a `HandshakePattern` instance

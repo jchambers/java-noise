@@ -199,7 +199,6 @@ public class NamedProtocolHandshakeBuilder {
         localStaticKeyPair,
         localEphemeralKeyPair,
         remoteStaticPublicKey,
-        null,
-        preSharedKeys);
+        null, preSharedKeys);
   }
 }
